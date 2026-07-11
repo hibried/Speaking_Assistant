@@ -1,7 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
 import './App.css'
 
 function App() {
@@ -9,7 +6,7 @@ function App() {
   const [voices, setVoices] = useState([]);
   const [selectedVoice, setSelectedVoice] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
-  const utteranceRef = useRef(null);
+  const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
 
   // 1. Load available browser voices on mount
   useEffect(() => {
@@ -19,8 +16,6 @@ function App() {
       const availableVoices = window.speechSynthesis.getVoices();
       setVoices(availableVoices);
       
-      // Default to the first Indonesian voice found ('id'). 
-      // Falls back to English ('en'), or just the first available voice if neither exist.
       const defaultVoice = 
         availableVoices.find(v => v.lang.startsWith('id')) || 
         availableVoices.find(v => v.lang.startsWith('en')) || 
@@ -37,13 +32,10 @@ function App() {
     };
   }, []);
 
-  // Helper function to speak specific text strings
   const speakText = (textToSpeak, setGlobalPlayingState = false) => {
     if (!window.speechSynthesis || !textToSpeak.trim()) return;
 
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
-    
-    // Apply selected voice
     const voiceObj = voices.find(v => v.name === selectedVoice);
     if (voiceObj) utterance.voice = voiceObj;
 
@@ -56,20 +48,24 @@ function App() {
     window.speechSynthesis.speak(utterance);
   };
 
-  // 2. Speak the full paragraph
   const handleSpeakFullText = () => {
     if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel(); // Clear anything playing
+    window.speechSynthesis.cancel();
     speakText(text, true);
   };
 
-  // 3. Listen for typing events to check for Spacebar or Period
-  const handleKeyDown = (e) => {
-    if (e.key === ' ' || e.code === 'Space' || e.key === '.') {
-      const trimmedText = text.trim();
+  // 2. Handle Text Change & Detect Space/Period (Safe for Android & Desktop)
+  const handleTextChange = (e) => {
+    const newValue = e.target.value;
+    setText(newValue);
+
+    // nativeEvent.data reads the actual character inserted (works perfectly on mobile IMEs)
+    const lastCharInserted = e.nativeEvent.data;
+
+    if (lastCharInserted === ' ' || lastCharInserted === '.') {
+      const trimmedText = newValue.trim();
       if (!trimmedText) return;
 
-      // Clean up punctuation to just isolate the pure word characters
       const cleanedText = trimmedText.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "");
       const words = cleanedText.split(/\s+/);
       const lastWord = words[words.length - 1];
@@ -77,23 +73,34 @@ function App() {
       if (lastWord) {
         speakText(lastWord, false);
       }
-    } else if (e.key === 'Enter') {
-      // Prevent the default newline behavior of textarea on Enter if you only want it to read
+    }
+  };
+
+  // 3. Keep onKeyDown ONLY for the Enter key (Desktop convenience)
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
       e.preventDefault();
       handleSpeakFullText();
     }
   };
 
+  const unlockAudio = () => {
+    if (isAudioUnlocked || !window.speechSynthesis) return;
+    
+    // Speak an empty utterance to unlock the engine on iOS
+    const unlockUtterance = new SpeechSynthesisUtterance("");
+    window.speechSynthesis.speak(unlockUtterance);
+    
+    setIsAudioUnlocked(true);
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-[url('https://images.unsplash.com/photo-1506744038136-46273834b3fb')] bg-cover bg-center">
-      
-      {/* The Glassmorphism Card */}
       <div className="flex justify-center items-center w-full min-h-screen border bg-white/50 p-4 sm:p-8 backdrop-blur-sm">
         <div className='text-center w-full sm:w-[80%] md:w-[60%] lg:w-[50%] max-w-xl'>
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900">Speaking Assistant</h1>
           <p className="mt-2 text-sm sm:text-base text-gray-600">Type your message. Press Spacebar or Period (.) to hear words instantly.</p>
           
-          {/* Main Text Input (Textarea) */}
           <div className='mt-4'>
             <textarea
               name="speech-text"
@@ -102,12 +109,13 @@ function App() {
               className="block w-full rounded-md bg-white/60 border border-gray-300 px-3 py-3 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm sm:text-base text-gray-900 placeholder-gray-500 resize-y"
               placeholder="Type your sentences..."
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={handleTextChange}
               onKeyDown={handleKeyDown}
+              onClick={unlockAudio}       // Unlocks on tap (Desktop/Mobile)
+              onTouchStart={unlockAudio}  // Unlocks on touch (iOS)
             ></textarea>
           </div>
 
-          {/* Voice Selection Dropdown */}
           {voices.length > 0 && (
             <div className="mt-4 text-left">
               <label htmlFor="voice-select" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
@@ -128,7 +136,6 @@ function App() {
             </div>
           )}
 
-          {/* Read Everything Button */}
           <div className='mt-5'>
             <button
               onClick={handleSpeakFullText}
@@ -140,7 +147,6 @@ function App() {
           </div>
         </div>
       </div>
-
     </div>
   );
 }
