@@ -36,8 +36,13 @@ function App() {
     if (!window.speechSynthesis || !textToSpeak.trim()) return;
 
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    
+    // Apply selected voice AND language
     const voiceObj = voices.find(v => v.name === selectedVoice);
-    if (voiceObj) utterance.voice = voiceObj;
+    if (voiceObj) {
+      utterance.voice = voiceObj;
+      utterance.lang = voiceObj.lang; // <-- THIS is the crucial fix for Android
+    }
 
     if (setGlobalPlayingState) {
       utterance.onend = () => setIsPlaying(false);
